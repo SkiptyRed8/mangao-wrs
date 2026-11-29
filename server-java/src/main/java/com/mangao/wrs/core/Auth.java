@@ -79,7 +79,6 @@ public class Auth {
         "phone", u.get("phone_number"),
         "email", u.get("email"),
         "role", u.get("role"),
-        "active", V.truthy(u.get("is_active")),
-        "mustChangePassword", V.truthy(u.get("must_change_password")));
+        "active", V.truthy(u.get("is_active")));
   }
 }

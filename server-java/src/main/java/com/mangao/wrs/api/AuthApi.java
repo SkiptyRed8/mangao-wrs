@@ -181,7 +181,7 @@ public class AuthApi {
       int n = db.update("UPDATE password_resets SET used_at = NOW() WHERE reset_id = ? AND user_id = ? AND used_at IS NULL",
           V.lng(payload.get("rid")), V.lng(payload.get("sub")));
       if (n != 1) return false;
-      db.update("UPDATE users SET password_hash = ?, must_change_password = 0 WHERE user_id = ?", hash, V.lng(payload.get("sub")));
+      db.update("UPDATE users SET password_hash = ? WHERE user_id = ?", hash, V.lng(payload.get("sub")));
       return true;
     });
     if (!done) throw ended;

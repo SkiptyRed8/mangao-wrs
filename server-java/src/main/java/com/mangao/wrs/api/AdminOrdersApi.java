@@ -157,11 +157,8 @@ public class AdminOrdersApi {
       if (rows.size() != ids.size()) {
         throw HttpError.conflict("ALREADY_HANDLED", "Some orders changed", "An order was cancelled or already handled. The list is refreshed.");
       }
-      List<String> lines = new ArrayList<>();
-      Long firstId = null;
       for (Map<String, Object> o : rows) {
         long oid = V.lng(o.get("order_id"));
-        if (firstId == null) firstId = oid;
         // A delivery day chosen by the customer gives that day's delivery hours.
         Clock.Est e = Clock.estimatedDelivery(t, deliveryDay(o));
         String w = Clock.deliveryText(e.from(), e.to());
@@ -171,14 +168,7 @@ public class AdminOrdersApi {
         orders.addHistory(oid, "Processing", Auth.id(me), "Delivery " + w, t);
         orders.notifyCustomer(o, "Order Accepted", "Order accepted",
             "Your " + ("Package".equals(o.get("order_type")) ? "package" : "refill") + " order is processing. Estimated delivery: " + w + ".");
-        lines.add(Orders.orderLine(o) + ". Delivery " + w + ".");
       }
-      // The staff prepare the gallons and the rider delivers them: both are told right away.
-      boolean one = lines.size() == 1;
-      orders.notifyStaff("To Do", one ? "Order to prepare" : lines.size() + " orders to prepare",
-          one ? lines.get(0) : "Accepted by the owner. Open To Do.", one ? firstId : null, null);
-      orders.notifyRider(rider.get("user_id"), Auth.id(me), "Assigned", one ? "New delivery for you" : lines.size() + " new deliveries for you",
-          one ? lines.get(0) : "Accepted by the owner. They go out after the staff prepare them.", one ? firstId : null);
     });
     return M.of("accepted", ids.size(), "estText", when, "message", ids.size() == 1 ? "Accepted. Customer notified." : ids.size() + " orders accepted");
   }
@@ -224,7 +214,6 @@ public class AdminOrdersApi {
       int n = db.update("UPDATE orders SET rider_id = ? WHERE order_id = ? AND status = 'Processing'", rider.get("user_id"), oid);
       if (n != 1) throw HttpError.conflict("RIDER_LOCKED", "Rider cannot be changed", "Only while the order is in Processing.");
       orders.addHistory(oid, "Rider changed", Auth.id(me), "Rider: " + riderLabel(rider));
-      orders.notifyRider(rider.get("user_id"), Auth.id(me), "Assigned", "Delivery assigned to you", Orders.orderLine(o) + ".", oid);
     });
     return M.of("order", shaped(oid), "message", "Rider notified.");
   }
@@ -244,10 +233,6 @@ public class AdminOrdersApi {
       if (n != 1) throw HttpError.conflict("CANNOT_CANCEL", "Cannot cancel", "Only new, Processing or Not delivered orders can be cancelled.");
       orders.addHistory(oid, "Cancelled", Auth.id(me), reason);
       orders.notifyCustomer(o, "Order Cancelled", "Order cancelled", reason);
-      if (!"New".equals(o.get("status"))) {
-        orders.notifyStaff("Cancelled", "Order cancelled", Orders.orderLine(o) + ". Do not prepare it. Reason: " + reason, oid, null);
-        orders.notifyRider(o.get("rider_id"), Auth.id(me), "Delivery Cancelled", "Delivery cancelled", Orders.orderLine(o) + ". Reason: " + reason, oid);
-      }
     });
     return M.of("order", shaped(oid), "message", "Order cancelled. Customer notified.");
   }
@@ -270,8 +255,6 @@ public class AdminOrdersApi {
       if (n != 1) throw HttpError.conflict("NOT_NOT_DELIVERED", "Cannot re-deliver", "Only Not delivered orders can be re-delivered.");
       orders.addHistory(oid, "Re-deliver", Auth.id(me), "Delivery " + when, t);
       orders.notifyCustomer(o, "Re-deliver", "We will deliver again", "Your order is processing again. Estimated delivery: " + when + ".");
-      orders.notifyStaff("To Do", "Order to deliver again", Orders.orderLine(o) + ". Delivery " + when + ".", oid, null);
-      orders.notifyRider(o.get("rider_id"), Auth.id(me), "Assigned", "Deliver again", Orders.orderLine(o) + ". Delivery " + when + ".", oid);
     });
     return M.of("order", shaped(oid), "message", "Back to Processing.");
   }

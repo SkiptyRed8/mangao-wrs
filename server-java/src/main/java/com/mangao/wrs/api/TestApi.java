@@ -7,11 +7,9 @@ import com.mangao.wrs.core.HttpError;
 import com.mangao.wrs.core.M;
 import com.mangao.wrs.service.Migrate;
 import com.mangao.wrs.service.OrderTimeouts;
-import com.mangao.wrs.service.Push;
 import com.zaxxer.hikari.HikariDataSource;
 import java.util.Map;
 import javax.sql.DataSource;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -28,27 +26,11 @@ public class TestApi {
   private final Migrate migrate;
   private final DataSource ds;
   private final OrderTimeouts timeouts;
-  private final Push push;
 
-  public TestApi(Migrate migrate, DataSource ds, OrderTimeouts timeouts, Push push) {
+  public TestApi(Migrate migrate, DataSource ds, OrderTimeouts timeouts) {
     this.migrate = migrate;
     this.ds = ds;
     this.timeouts = timeouts;
-    this.push = push;
-  }
-
-  /** The phone notifications that would have been sent (test mode never calls Firebase). */
-  @GetMapping("/pushes")
-  public Map<String, Object> pushes() {
-    only();
-    return M.of("items", push.testLog());
-  }
-
-  @PostMapping("/pushes/clear")
-  public Map<String, Object> clearPushes() {
-    only();
-    push.clearTestLog();
-    return M.of("ok", true);
   }
 
   /** Runs the 15-minute reminder / 30-minute cancel check at the test clock. */

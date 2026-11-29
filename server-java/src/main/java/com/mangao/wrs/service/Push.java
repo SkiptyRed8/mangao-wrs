@@ -16,14 +16,12 @@ import java.security.KeyFactory;
 import java.security.PrivateKey;
 import java.security.Signature;
 import java.security.spec.PKCS8EncodedKeySpec;
-import java.util.ArrayList;
 import java.util.Base64;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import org.springframework.stereotype.Component;
 
 /**
@@ -32,25 +30,17 @@ import org.springframework.stereotype.Component;
  * Environment) the whole text of the key file (Firebase console > Project settings > Service accounts >
  * Generate new private key).
  * Without it, nothing is sent: the app still gets every alert in the app (bell and banner).
- *
- * Each alert goes only to the phones of the account it is for, and only while that account still has
- * the expected role (an owner alert never reaches a customer's phone). Phones are sent to at the same
- * time (several at once, not one after another), and a failed send is tried once more.
- * In test mode nothing goes to Firebase: the sends are kept in a list the tests read (/__test/pushes).
  */
 @Component
 public class Push {
   private final Db db;
   private final ObjectMapper json = new ObjectMapper();
   private final HttpClient http = HttpClient.newHttpClient();
-  private final AtomicInteger threadNo = new AtomicInteger();
-  private final ExecutorService pool = Executors.newFixedThreadPool(6, r -> {
-    Thread t = new Thread(r, "push-" + threadNo.incrementAndGet());
+  private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> {
+    Thread t = new Thread(r, "push");
     t.setDaemon(true);
     return t;
   });
-  /** Test mode: what would have been sent. */
-  private final List<Map<String, Object>> testLog = Collections.synchronizedList(new ArrayList<>());
   private Map<String, Object> creds; // null = not read yet
   private boolean off = false;
   private String accessToken = null;
@@ -94,16 +84,6 @@ public class Push {
     return credentials() != null;
   }
 
-  public List<Map<String, Object>> testLog() {
-    synchronized (testLog) {
-      return new ArrayList<>(testLog);
-    }
-  }
-
-  public void clearTestLog() {
-    testLog.clear();
-  }
-
   private synchronized String token() throws Exception {
     long now = System.currentTimeMillis() / 1000;
     if (accessToken != null && accessExp - 60 > now) return accessToken;
@@ -138,17 +118,10 @@ public class Push {
     return KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(b64)));
   }
 
-  /** The phones to send to: an account's phones (only while it is active and has the expected role) or a guest phone. */
-  private List<Map<String, Object>> phones(Long userId, String guestToken, String role) {
-    if (userId != null) {
-      return db.query("SELECT t.push_token FROM device_tokens t JOIN users u ON u.user_id = t.user_id"
-          + " WHERE t.user_id = ? AND u.is_active = 1 AND u.role = ?", userId, role);
-    }
-    return db.query("SELECT push_token FROM device_tokens WHERE guest_token = ? AND user_id IS NULL", guestToken);
-  }
-
-  private void deliver(Long userId, String guestToken, String role, String title, String message, String type, Long orderId) throws Exception {
-    List<Map<String, Object>> rows = phones(userId, guestToken, role);
+  private void deliver(Long userId, String guestToken, String title, String message, String type, Long orderId) throws Exception {
+    List<Map<String, Object>> rows = userId != null
+        ? db.query("SELECT push_token FROM device_tokens WHERE user_id = ?", userId)
+        : db.query("SELECT push_token FROM device_tokens WHERE guest_token = ?", guestToken);
     if (rows.isEmpty()) return;
     String token = token();
     Map<String, Object> c = credentials();
@@ -157,65 +130,30 @@ public class Push {
       String body = json.writeValueAsString(M.of("message", M.of(
           "token", pushToken,
           "notification", M.of("title", title, "body", message),
-          "data", M.of("type", type == null ? "" : type, "orderId", orderId == null ? "" : String.valueOf(orderId), "role", role == null ? "Guest" : role),
+          "data", M.of("type", type == null ? "" : type, "orderId", orderId == null ? "" : String.valueOf(orderId)),
           "android", M.of("priority", "high", "notification", M.of(
               "default_sound", true, "default_vibrate_timings", true, "notification_priority", "PRIORITY_HIGH")))));
-      pool.submit(() -> sendOne(String.valueOf(c.get("project_id")), token, pushToken, body, 1));
-    }
-  }
-
-  /** One phone. Firebase busy or the internet failed: one more try a second later. */
-  private void sendOne(String project, String token, String pushToken, String body, int attempt) {
-    try {
-      HttpResponse<String> res = http.send(HttpRequest.newBuilder(URI.create("https://fcm.googleapis.com/v1/projects/" + project + "/messages:send"))
+      HttpResponse<String> res = http.send(HttpRequest.newBuilder(URI.create("https://fcm.googleapis.com/v1/projects/" + c.get("project_id") + "/messages:send"))
           .header("Authorization", "Bearer " + token)
           .header("Content-Type", "application/json")
-          .timeout(java.time.Duration.ofSeconds(15))
           .POST(HttpRequest.BodyPublishers.ofString(body))
           .build(), HttpResponse.BodyHandlers.ofString());
-      int code = res.statusCode();
-      if (code == 404 || code == 400) {
+      if (res.statusCode() == 404 || res.statusCode() == 400) {
         // The phone uninstalled the app or the token expired.
         db.update("DELETE FROM device_tokens WHERE push_token = ?", pushToken);
-      } else if ((code == 429 || code >= 500) && attempt == 1) {
-        retryLater(project, token, pushToken, body);
       }
-    } catch (Exception e) {
-      if (attempt == 1) retryLater(project, token, pushToken, body);
-      else System.err.println("[push] " + e.getMessage());
     }
   }
 
-  private void retryLater(String project, String token, String pushToken, String body) {
-    pool.submit(() -> {
+  /** Sends a push to the phones of one account or guest. Never throws and never slows the request. */
+  public void send(Long userId, String guestToken, String title, String message, String type, Long orderId) {
+    if ((userId == null && guestToken == null) || !enabled()) return;
+    timer.schedule(() -> {
       try {
-        Thread.sleep(1000);
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-      }
-      sendOne(project, token, pushToken, body, 2);
-    });
-  }
-
-  /**
-   * Sends a push to the phones of one account (role = the role the alert is for: Owner, Staff, Rider or
-   * Customer) or of a guest phone. Never throws and never slows the request.
-   */
-  public void send(Long userId, String guestToken, String role, String title, String message, String type, Long orderId) {
-    if (userId == null && guestToken == null) return;
-    if (Env.testMode()) {
-      for (Map<String, Object> r : phones(userId, guestToken, role)) {
-        testLog.add(M.of("token", r.get("push_token"), "userId", userId, "role", role, "type", type, "title", title, "orderId", orderId));
-      }
-      return;
-    }
-    if (!enabled()) return;
-    pool.submit(() -> {
-      try {
-        deliver(userId, guestToken, role, title, message, type, orderId);
+        deliver(userId, guestToken, title, message, type, orderId);
       } catch (Exception e) {
         System.err.println("[push] " + e.getMessage());
       }
-    });
+    }, 300, TimeUnit.MILLISECONDS);
   }
 }

@@ -91,17 +91,13 @@ public class Orders {
     addHistory(orderId, status, userId, note, Clock.now());
   }
 
-  /**
-   * In-app notification for one account (or a guest phone), shown by the bell, sent live, and pushed
-   * to the phone. role is who the alert is for (Owner, Staff, Rider or Customer; null for a guest):
-   * the phone gets it only while the account still has that role.
-   */
-  private void notifyOne(Long userId, String guestToken, String role, Long orderId, String type, String title, String message) {
+  /** In-app notification for one account (or a guest phone). Shown by the bell and pushed in step 36. */
+  public void notify(Long userId, String guestToken, Long orderId, String type, String title, String message) {
     if (userId == null && guestToken == null) return;
     db.update("INSERT INTO notifications (user_id, guest_token, order_id, notification_type, title, message) VALUES (?, ?, ?, ?, ?, ?)",
         userId, guestToken, orderId, type, title, message);
     realtime.notification(userId, guestToken, title, message, type, orderId);
-    push.send(userId, guestToken, role, title, message, type, orderId);
+    push.send(userId, guestToken, title, message, type, orderId);
   }
 
   /** Notifies the owner (all Owner accounts), unless the owner turned that alert off in Preferences. */
@@ -110,42 +106,13 @@ public class Orders {
         "SELECT u.user_id FROM users u LEFT JOIN notification_preferences p ON p.user_id = u.user_id AND p.notification_type = ?"
             + " WHERE u.role = 'Owner' AND u.is_active = 1 AND COALESCE(p.is_enabled, 1) = 1",
         type);
-    for (Map<String, Object> o : owners) notifyOne(V.lng(o.get("user_id")), null, "Owner", orderId, type, title, message);
-  }
-
-  /** Notifies every active staff account (except the one who did the step, if given). */
-  public void notifyStaff(String type, String title, String message, Long orderId, Long exceptUserId) {
-    for (Map<String, Object> s : db.query("SELECT user_id FROM users WHERE role = 'Staff' AND is_active = 1")) {
-      long id = V.lng(s.get("user_id"));
-      if (exceptUserId != null && exceptUserId == id) continue;
-      notifyOne(id, null, "Staff", orderId, type, title, message);
-    }
-  }
-
-  /**
-   * Notifies the rider of an order. Nothing when there is no rider, when the rider did the step, or when
-   * the rider is the owner (the owner already gets the owner alerts).
-   */
-  public void notifyRider(Object riderId, Long actorId, String type, String title, String message, Long orderId) {
-    Long rid = V.longOrNull(riderId);
-    if (rid == null || (actorId != null && actorId.equals(rid))) return;
-    Map<String, Object> r = db.one("SELECT role, is_active FROM users WHERE user_id = ?", rid);
-    if (r == null || !"Rider".equals(r.get("role")) || !V.truthy(r.get("is_active"))) return;
-    notifyOne(rid, null, "Rider", orderId, type, title, message);
+    for (Map<String, Object> o : owners) notify(V.lng(o.get("user_id")), null, orderId, type, title, message);
   }
 
   /** Notifies the customer of an order (account or guest phone). */
   public void notifyCustomer(Map<String, Object> order, String type, String title, String message) {
     Long customer = V.longOrNull(order.get("customer_id"));
-    notifyOne(customer, customer != null ? null : V.sn(order.get("guest_token")), customer != null ? "Customer" : null,
-        V.lng(order.get("order_id")), type, title, message);
-  }
-
-  /** "Ana: 3 gallons refill" for staff and rider alerts. */
-  public static String orderLine(Map<String, Object> o) {
-    long q = V.lng(o.get("quantity"));
-    String name = V.truthy(o.get("customer_name")) ? V.str(o.get("customer_name")) : "Guest";
-    return name + ": " + q + " " + (q == 1 ? "gallon" : "gallons") + " " + ("Package".equals(o.get("order_type")) ? "package" : "refill");
+    notify(customer, customer != null ? null : V.sn(order.get("guest_token")), V.lng(order.get("order_id")), type, title, message);
   }
 
   public static String sourceText(Map<String, Object> o) {

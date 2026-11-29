@@ -86,23 +86,11 @@ public class WrsApplication {
     } else {
       System.out.println("[email] not set up: reset codes are printed here instead of emailed");
     }
-    runMigrate(1);
-  }
-
-  /** The start-up update; if a table is busy, it is tried again every minute (up to 30 times). */
-  private void runMigrate(int attempt) {
     try {
       List<String> done = migrate.migrate();
       if (!done.isEmpty()) System.out.println("[database] updated: " + String.join(", ", done));
     } catch (Exception e) {
-      System.err.println("[database] update not done yet (try " + attempt + "): " + e.getMessage());
-      if (attempt < 30) {
-        java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
-          Thread t = new Thread(r, "migrate-retry");
-          t.setDaemon(true);
-          return t;
-        }).schedule(() -> runMigrate(attempt + 1), 60, java.util.concurrent.TimeUnit.SECONDS);
-      }
+      System.err.println("[database] update skipped: " + e.getMessage());
     }
   }
 }

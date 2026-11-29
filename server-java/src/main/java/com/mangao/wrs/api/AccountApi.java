@@ -62,10 +62,7 @@ public class AccountApi {
       throw HttpError.bad("OLD_WRONG", "Old password wrong", "Check it and try again. Forgot it? Log out and tap Forgot password.", "field", "old");
     }
     Accounts.checkNewPassword(newPassword, null);
-    if (newPassword.equals(oldPassword)) {
-      throw HttpError.bad("SAME_PASSWORD", "Choose a new password", "The new password must be different from the old one.", "field", "new");
-    }
-    db.update("UPDATE users SET password_hash = ?, must_change_password = 0 WHERE user_id = ?", Accounts.hash(newPassword), Auth.id(me));
+    db.update("UPDATE users SET password_hash = ? WHERE user_id = ?", Accounts.hash(newPassword), Auth.id(me));
     return M.of("ok", true, "message", "Password changed");
   }
 }

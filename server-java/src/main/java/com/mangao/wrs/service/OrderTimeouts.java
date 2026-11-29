@@ -81,7 +81,6 @@ public class OrderTimeouts {
             name(o) + "'s order (" + what(o) + ", ordered " + Clock.dateClock(V.instant(o.get("created_at")))
                 + ") was not accepted within " + CANCEL_MINUTES + " minutes, so it was cancelled. The customer was told.",
             oid);
-        orders.notifyStaff("Cancelled", "Order cancelled automatically", Orders.orderLine(o) + ". It was not accepted within " + CANCEL_MINUTES + " minutes.", oid, null);
         return true;
       });
       if (done) cancelled++;

@@ -7,11 +7,9 @@ import com.mangao.wrs.core.Db;
 import com.mangao.wrs.core.HttpError;
 import com.mangao.wrs.core.M;
 import com.mangao.wrs.core.V;
-import com.mangao.wrs.service.Addresses;
 import com.mangao.wrs.service.DemoRide;
 import com.mangao.wrs.service.Orders;
 import com.mangao.wrs.service.Process;
-import com.mangao.wrs.service.Repeats;
 import com.mangao.wrs.service.Settings;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
@@ -25,7 +23,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -45,10 +42,7 @@ public class WorkApi {
   private final Settings settings;
   private final DemoRide demoRide;
 
-  private final Repeats repeats;
-
-  public WorkApi(Db db, Auth auth, Orders orders, Process process, Settings settings, DemoRide demoRide, Repeats repeats) {
-    this.repeats = repeats;
+  public WorkApi(Db db, Auth auth, Orders orders, Process process, Settings settings, DemoRide demoRide) {
     this.demoRide = demoRide;
     this.db = db;
     this.auth = auth;
@@ -110,10 +104,7 @@ public class WorkApi {
     double unit = settings.price("Package".equals(type) ? "package" : "walkIn");
     Instant t = Clock.now();
     long uid = Auth.id(me);
-    String repeatKey = Repeats.key("walkin", uid, b.get("requestId"));
-    Object[][] box = new Object[1][];
-    Repeats.Result saved = repeats.once(repeatKey, () -> {
-      box[0] = db.tx(() -> {
+    Object[] result = db.tx(() -> {
       long id = db.insert(
           "INSERT INTO orders (order_source, order_type, created_by, customer_name, quantity, unit_price, total_amount, status,"
               + " payment_method, payment_status, paid_at, accepted_by, accepted_at, delivered_at, created_at)"
@@ -123,15 +114,7 @@ public class WorkApi {
       Map<String, Object> o = db.one("SELECT * FROM orders WHERE order_id = ?", id);
       Long count = process.countOrder(o, uid, "Walk-in saved", t);
       return new Object[] {id, count};
-      });
-      return (Long) box[0][0];
     });
-    if (saved.repeat()) {
-      Map<String, Object> o = db.one("SELECT quantity, total_amount, payment_status FROM orders WHERE order_id = ?", saved.id());
-      return ResponseEntity.ok(M.of("id", saved.id(), "total", V.num(o.get("total_amount")), "tank", db.tx(this::tankState), "repeat", true,
-          "message", "Already saved: " + gal(V.lng(o.get("quantity"))) + ", " + ("Paid".equals(o.get("payment_status")) ? "Paid" : "Unpaid")));
-    }
-    Object[] result = box[0];
     return ResponseEntity.status(201).body(M.of(
         "id", result[0],
         "total", unit * qty,
@@ -171,7 +154,7 @@ public class WorkApi {
     Clock.Est est = Clock.estimatedDelivery(t);
     String notes = b.text("notes", 255);
     long uid = Auth.id(me);
-    Repeats.Result saved = repeats.once(Repeats.key("logged", uid, b.get("requestId")), () -> db.tx(() -> {
+    long id = db.tx(() -> {
       long rider = process.ownerId();
       long oid = db.insert(
           "INSERT INTO orders (order_source, logged_channel, order_type, created_by, customer_name, contact_phone, delivery_address_text,"
@@ -186,51 +169,9 @@ public class WorkApi {
       if ("Staff".equals(Auth.role(me))) {
         orders.notifyOwner("Logged Order", "Order logged by staff", Orders.firstName(me.get("full_name")) + ": " + name + ", " + gal(qty) + " · " + channel, oid);
       }
-      // The other staff prepare it (the one who logged it already knows).
-      orders.notifyStaff("To Do", "Order to prepare", name + ": " + gal(qty) + " " + ("Package".equals(type) ? "package" : "refill")
-          + " (" + channel + "). Delivery " + Clock.deliveryText(est.from(), est.to()) + ".", oid, uid);
       return oid;
-    }));
-    long id = saved.id();
-    if (saved.repeat()) {
-      return ResponseEntity.ok(M.of("order", Orders.shapeOrder(orders.orderRow(id), orders.stationPoint()), "repeat", true, "message", "Order already saved"));
-    }
+    });
     return ResponseEntity.status(201).body(M.of("order", Orders.shapeOrder(orders.orderRow(id), orders.stationPoint()), "message", "Order saved"));
-  }
-
-  /**
-   * GET /api/work/customers?q=ana or ?q=0917 -> { items: [{ name, phone, address }] }
-   * Returning customers for Log Delivery Order: typing part of a name or phone number suggests the
-   * customer and fills in the phone and the last delivery address (latest order first, then accounts).
-   */
-  @GetMapping("/customers")
-  public Map<String, Object> customers(HttpServletRequest req, @RequestParam(required = false) String q) {
-    me(req);
-    String text = q == null ? "" : q.strip();
-    String digits = text.replaceAll("[^0-9]", "");
-    if (text.length() < 2) return M.of("items", List.of());
-    String like = "%" + text.replace("%", "").replace("_", "") + "%";
-    String phoneLike = digits.length() >= 3 ? "%" + digits + "%" : "-";
-    Map<String, Map<String, Object>> byPhone = new LinkedHashMap<>();
-    for (Map<String, Object> r : db.query(
-        "SELECT o.customer_name, o.contact_phone, o.delivery_address_text FROM orders o JOIN ("
-            + " SELECT contact_phone, MAX(order_id) AS last_id FROM orders"
-            + " WHERE contact_phone IS NOT NULL AND delivery_address_text IS NOT NULL AND (customer_name LIKE ? OR contact_phone LIKE ?)"
-            + " GROUP BY contact_phone) x ON x.last_id = o.order_id ORDER BY o.order_id DESC LIMIT 8",
-        like, phoneLike)) {
-      byPhone.putIfAbsent(V.str(r.get("contact_phone")), M.of("name", r.get("customer_name"), "phone", r.get("contact_phone"), "address", r.get("delivery_address_text")));
-    }
-    for (Map<String, Object> u : db.query(
-        "SELECT user_id, full_name, phone_number FROM users WHERE role = 'Customer' AND is_active = 1 AND (full_name LIKE ? OR phone_number LIKE ?)"
-            + " ORDER BY full_name LIMIT 8", like, phoneLike)) {
-      String phone = V.str(u.get("phone_number"));
-      if (byPhone.containsKey(phone)) continue;
-      Map<String, Object> a = db.one("SELECT * FROM customer_addresses WHERE customer_id = ? ORDER BY address_id LIMIT 1", u.get("user_id"));
-      String address = a == null ? "" : V.str(Addresses.shapeAddress(a).get("text"));
-      byPhone.put(phone, M.of("name", u.get("full_name"), "phone", phone, "address", address));
-    }
-    List<Map<String, Object>> items = new ArrayList<>(byPhone.values());
-    return M.of("items", items.size() > 8 ? items.subList(0, 8) : items);
   }
 
   /** GET /api/work/todo -> { tank, processing: [orders], owner } */
@@ -286,8 +227,6 @@ public class WorkApi {
           ordersOut.add(oid);
         }
         outList.add(M.of("batchId", batch, "rider", riderLabel, "orders", ordersOut));
-        orders.notifyRider(rider, uid, "Deliveries Ready", list.size() == 1 ? "Delivery ready" : list.size() + " deliveries ready",
-            (list.size() == 1 ? Orders.orderLine(list.get(0)) + ". " : "") + "Out for delivery now. Open Deliveries.", list.size() == 1 ? ordersOut.get(0) : null);
       }
       return outList;
     });

@@ -68,7 +68,6 @@ public class Process {
     if (cycle.get("alerted_at") == null && count >= limit) {
       db.update("UPDATE tank_cycles SET alerted_at = ? WHERE cycle_id = ?", at, cycle.get("cycle_id"));
       orders.notifyOwner("Tank", "Tank at " + limit, "Refill the water tank", null);
-      orders.notifyStaff("Refill Tank", "Tank at " + limit, "Refill the raw water tank, then ask the owner to reset the counter.", null, null);
     }
     db.update("UPDATE orders SET tank_counted_at = ?, tank_cycle_id = ? WHERE order_id = ?", at, cycle.get("cycle_id"), orderId);
 
