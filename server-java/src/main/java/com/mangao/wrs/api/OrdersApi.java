@@ -9,6 +9,7 @@ import com.mangao.wrs.core.M;
 import com.mangao.wrs.core.V;
 import com.mangao.wrs.service.Addresses;
 import com.mangao.wrs.service.Orders;
+import com.mangao.wrs.service.Repeats;
 import com.mangao.wrs.service.Settings;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
@@ -36,12 +37,14 @@ public class OrdersApi {
   private final Auth auth;
   private final Orders orders;
   private final Settings settings;
+  private final Repeats repeats;
 
-  public OrdersApi(Db db, Auth auth, Orders orders, Settings settings) {
+  public OrdersApi(Db db, Auth auth, Orders orders, Settings settings, Repeats repeats) {
     this.db = db;
     this.auth = auth;
     this.orders = orders;
     this.settings = settings;
+    this.repeats = repeats;
   }
 
   /** Who is ordering: a customer account or a guest phone. Staff, riders and the owner use Log Delivery Order. */
@@ -180,7 +183,8 @@ public class OrdersApi {
     Instant t = Clock.now();
     String notes = b.text("notes", 255);
     Map<String, Object> addr = a;
-    long id = db.tx(() -> {
+    String repeatKey = Repeats.key("order", user != null ? "u" + Auth.id(user) : "g" + w.who().guestToken(), b.get("requestId"));
+    Repeats.Result saved = repeats.once(repeatKey, () -> db.tx(() -> {
       long oid = db.insert(
           "INSERT INTO orders (order_source, order_type, customer_id, guest_token, customer_name, contact_phone, address_id,"
               + " delivery_address_text, delivery_landmark, delivery_latitude, delivery_longitude, quantity, unit_price, total_amount,"
@@ -203,11 +207,18 @@ public class OrdersApi {
           day,
           t);
       orders.addHistory(oid, "Waiting for order to be accepted", user != null ? Auth.id(user) : null, null, t);
-      orders.notifyOwner("New Order", "New order", name + ": " + qty + " " + (qty == 1 ? "gallon" : "gallons") + " · " + type
-          + " · ordered " + Clock.dateClock(t) + (day == null ? "" : " · deliver on " + Clock.dateText(Clock.noonOf(day))), oid);
+      String newText = name + ": " + qty + " " + (qty == 1 ? "gallon" : "gallons") + " · " + type
+          + " · ordered " + Clock.dateClock(t) + (day == null ? "" : " · deliver on " + Clock.dateText(Clock.noonOf(day)));
+      orders.notifyOwner("New Order", "New order", newText, oid);
+      orders.notifyStaff("New Order", "New order", newText + ". Waiting for the owner to accept.", oid, null);
       return oid;
-    });
+    }));
+    long id = saved.id();
     Map<String, Object> o = orders.orderRow(id);
+    if (saved.repeat()) {
+      return ResponseEntity.ok(M.of("order", Orders.shapeOrder(o, orders.stationPoint()), "repeat", true,
+          "title", "Thank you for your order!", "message", "Your order was already received. It was saved only once."));
+    }
     return ResponseEntity.status(201).body(M.of(
         "order", Orders.shapeOrder(o, orders.stationPoint()),
         "title", "Thank you for your order!",
@@ -229,6 +240,7 @@ public class OrdersApi {
       orders.notifyOwner("Cancelled", "Order cancelled",
           (V.truthy(o.get("customer_name")) ? V.str(o.get("customer_name")) : "Guest") + " cancelled " + qty + " " + (qty == 1 ? "gallon" : "gallons") + " · " + o.get("order_type"),
           oid);
+      orders.notifyStaff("Cancelled", "Order cancelled", Orders.orderLine(o) + ". The customer cancelled it before it was accepted.", oid, null);
     });
     return M.of("order", Orders.shapeOrder(orders.orderRow(oid), orders.stationPoint()), "message", "Order cancelled; owner notified");
   }

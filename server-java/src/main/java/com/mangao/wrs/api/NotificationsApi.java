@@ -139,10 +139,18 @@ public class NotificationsApi {
     return M.of("ok", true);
   }
 
-  /** DELETE /api/notifications/device { token } (log out: no more push to this phone) */
+  /**
+   * DELETE /api/notifications/device { token }, or POST /api/notifications/device/remove { token }
+   * (log out: this phone no longer gets the account's alerts; the app sends it before logging out).
+   */
   @DeleteMapping("/device")
   public Map<String, Object> removeDevice(@RequestBody(required = false) Map<String, Object> raw) {
     db.update("DELETE FROM device_tokens WHERE push_token = ?", new Body(raw).str("token"));
     return M.of("ok", true);
+  }
+
+  @PostMapping("/device/remove")
+  public Map<String, Object> removeDevicePost(@RequestBody(required = false) Map<String, Object> raw) {
+    return removeDevice(raw);
   }
 }
