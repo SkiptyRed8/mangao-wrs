@@ -10,7 +10,8 @@ import '../../widgets/common.dart';
 import '../owner/admin_order_details.dart';
 
 /// Admin More 4: Notifications. Alerts (newest first): new orders, orders logged by staff, cancelled
-/// and not delivered orders, tank at 60, low stock. A dot marks the unread ones; tapping an order alert
+/// and not delivered orders, tank at 60, low stock. Staff and riders see their own alerts here too
+/// (new orders, orders to prepare, deliveries); tapping one opens To Do or Deliveries. A dot marks the unread ones; tapping an order alert
 /// opens Order Details. Preferences: which alerts to receive.
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -55,6 +56,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       app.goTab(2);
       Navigator.of(context).popUntil((r) => r.isFirst);
       return;
+    } else if (!app.isOwner) {
+      // Staff: To Do. Riders: Deliveries.
+      app.goTab(0);
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      return;
     }
     await _loader.currentState?.reload();
   }
@@ -77,10 +83,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           final items = [for (final x in d['items'] as List) x as Map<String, dynamic>];
           final unread = (d['unread'] as num).toInt();
           return Body([
-            Seg(const ['Alerts', 'Preferences'], 0, (i) {
-              if (i == 1) go(context, const AlertPreferencesScreen());
-            }),
-            const Gap(10),
+            if (app.isOwner) ...[
+              Seg(const ['Alerts', 'Preferences'], 0, (i) {
+                if (i == 1) go(context, const AlertPreferencesScreen());
+              }),
+              const Gap(10),
+            ],
             Row(children: [
               Expanded(child: Text(unread == 0 ? 'All read' : '$unread unread', style: const TextStyle(color: Brand.muted))),
               if (unread > 0) LinkText('Mark all read', _readAll),

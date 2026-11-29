@@ -29,7 +29,7 @@ class _CustomerHomeState extends State<CustomerHome> {
   void initState() {
     super.initState();
     // Status changes show up without pulling down (live updates come in step 35).
-    _poll = Timer.periodic(const Duration(seconds: 60), (_) => _loader.currentState?.reload());
+    _poll = Timer.periodic(const Duration(seconds: 20), (_) => _loader.currentState?.reload());
     _live = realtime.listen((_) => _loader.currentState?.reload(), names: const {'order', 'refresh'});
   }
 

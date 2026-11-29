@@ -8,6 +8,7 @@ import '../services/realtime.dart';
 import '../widgets/alert_banner.dart';
 import '../widgets/common.dart';
 import '../widgets/watch.dart';
+import 'auth/set_password_screen.dart';
 import 'auth/welcome_screen.dart';
 import 'shell.dart';
 
@@ -40,11 +41,14 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  /// Session expiry: away from the app for 2 minutes = log in again (AppState.idleLimit).
+  /// Coming back to the app: the owner and staff log in again after 15 minutes away (AppState.idleLimit);
+  /// everyone else sees fresh data at once.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       app.checkIdle();
+      // Back on the screen: reconnect live updates and reload what is shown.
+      if (app.loggedIn || app.guest) realtime.resume();
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       app.paused();
     }
@@ -85,6 +89,9 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
         ),
       );
     }
-    return Watch((context) => (app.loggedIn || app.guest) ? const Shell() : const WelcomeScreen());
+    return Watch((context) {
+      if (app.user?.mustChangePassword == true) return const SetPasswordScreen();
+      return (app.loggedIn || app.guest) ? const Shell() : const WelcomeScreen();
+    });
   }
 }

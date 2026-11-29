@@ -92,16 +92,18 @@ class Shell extends StatelessWidget {
   }
 }
 
-/// Top bar of every tab page. The owner also sees the view switcher and the bell.
+/// Top bar of every tab page. The owner also sees the view switcher; the owner, staff and riders see the bell.
 PreferredSizeWidget topBar(BuildContext context, String title, {List<Widget> actions = const [], bool back = false}) {
   final owner = app.isOwner;
+  // Staff and riders also get alerts now (new orders, orders to prepare, deliveries): they see the bell too.
+  final bell = owner || (!app.guest && (app.role == Role.staff || app.role == Role.rider));
   return AppBar(
     automaticallyImplyLeading: back,
     title: Text(title),
     actions: [
       ...actions,
       if (owner) const ViewSwitch(),
-      if (owner) const Bell(),
+      if (bell) const Bell(),
       const SizedBox(width: 8),
     ],
   );
@@ -151,8 +153,8 @@ class _BellState extends State<Bell> {
   void initState() {
     super.initState();
     _check();
-    _timer = Timer.periodic(const Duration(seconds: 60), (_) => _check());
-    _live = realtime.listen((_) => _check(), names: const {'notification'});
+    _timer = Timer.periodic(const Duration(seconds: 20), (_) => _check());
+    _live = realtime.listen((_) => _check(), names: const {'notification', 'refresh'});
   }
 
   @override

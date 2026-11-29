@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../services/api.dart';
 import '../../services/app_state.dart';
+import '../../theme/brand.dart';
 import '../../utils/format.dart';
+import '../../utils/request_id.dart';
 import '../../widgets/common.dart';
 
 /// Current prices for the forms (walk-in P30, delivery P35, package P150 by default).
@@ -26,6 +30,7 @@ class _LogWalkInScreenState extends State<LogWalkInScreen> {
   Map<String, dynamic> _prices = const {'walkIn': 30, 'package': 150};
   ApiException? _error;
   bool _busy = false;
+  final _requestId = newRequestId(); // one form = one walk-in, even if Save reaches the server twice
 
   @override
   void initState() {
@@ -58,6 +63,7 @@ class _LogWalkInScreenState extends State<LogWalkInScreen> {
         'type': _type == 1 ? 'Package' : 'Refill',
         'paid': _paid == 0,
         'name': _name.text,
+        'requestId': _requestId,
       });
       if (mounted) Navigator.pop(context, r['message'] as String?);
     } on ApiException catch (e) {
@@ -131,6 +137,13 @@ class _LogDeliveryScreenState extends State<LogDeliveryScreen> {
   ApiException? _error;
   Set<String> _missing = {};
   bool _busy = false;
+  final _requestId = newRequestId();
+
+  /// Returning customers: typing part of the name or phone number shows matching customers; tapping one
+  /// fills in the name, phone and last delivery address.
+  List<Map<String, dynamic>> _suggest = const [];
+  Timer? _wait;
+  String _picked = '';
 
   static const channels = ['Call', 'Text', 'Messenger', 'Walk-in'];
   static const payments = ['Pay on delivery', 'Paid at station'];
@@ -145,11 +158,61 @@ class _LogDeliveryScreenState extends State<LogDeliveryScreen> {
 
   @override
   void dispose() {
+    _wait?.cancel();
     for (final c in [_name, _phone, _address]) {
       c.dispose();
     }
     super.dispose();
   }
+
+  void _typed(String text) {
+    _wait?.cancel();
+    final q = text.trim();
+    if (q.length < 2 || q == _picked) {
+      if (_suggest.isNotEmpty) setState(() => _suggest = const []);
+      return;
+    }
+    _wait = Timer(const Duration(milliseconds: 350), () async {
+      try {
+        final r = await app.api.get('/api/work/customers?q=${Uri.encodeQueryComponent(q)}');
+        if (!mounted) return;
+        setState(() => _suggest = [for (final x in r['items'] as List) x as Map<String, dynamic>]);
+      } catch (_) {}
+    });
+  }
+
+  void _pick(Map<String, dynamic> c) {
+    _wait?.cancel();
+    setState(() {
+      _name.text = (c['name'] ?? '') as String;
+      _phone.text = (c['phone'] ?? '') as String;
+      if ((c['address'] ?? '').toString().isNotEmpty) _address.text = c['address'] as String;
+      _picked = _name.text.trim();
+      _suggest = const [];
+      _missing = _missing.difference({'name', 'phone', 'address'});
+    });
+  }
+
+  Widget _suggestions() => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Returning customer? Tap to fill in', style: TextStyle(color: Brand.muted, fontSize: 12)),
+          const Gap(4),
+          for (final c in _suggest)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Box(
+                onTap: () => _pick(c),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${c['name']}  ${c['phone']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  if ((c['address'] ?? '').toString().isNotEmpty)
+                    Text(c['address'] as String, style: const TextStyle(color: Brand.muted, fontSize: 13)),
+                ]),
+              ),
+            ),
+        ]),
+      );
 
   double get _unit => ((_type == 1 ? _prices['package'] : _prices['delivery']) as num).toDouble();
 
@@ -182,6 +245,7 @@ class _LogDeliveryScreenState extends State<LogDeliveryScreen> {
         'type': _type == 1 ? 'Package' : 'Refill',
         'channel': channels[_channel],
         'payment': payments[_payment],
+        'requestId': _requestId,
       });
       if (mounted) Navigator.pop(context, r['message'] as String?);
     } on ApiException catch (e) {
@@ -209,8 +273,9 @@ class _LogDeliveryScreenState extends State<LogDeliveryScreen> {
       appBar: AppBar(title: const Text('Log Delivery Order')),
       body: Body([
         if (_error != null) MsgBanner(_error!.title, sub: _error!.message),
-        _mark('name', Field('Customer name', _name, hint: 'e.g. Ben Cruz', kind: FieldKind.name)),
-        _mark('phone', Field('Phone number', _phone, hint: '09XX XXX XXXX', kind: FieldKind.phone)),
+        _mark('name', Field('Customer name', _name, hint: 'e.g. Ben Cruz', kind: FieldKind.name, onChanged: _typed)),
+        _mark('phone', Field('Phone number', _phone, hint: '09XX XXX XXXX', kind: FieldKind.phone, onChanged: _typed)),
+        if (_suggest.isNotEmpty) _suggestions(),
         _mark('address', Field('Delivery address', _address, hint: 'House no., street, barangay')),
         const Label('Quantity'),
         const Gap(6),

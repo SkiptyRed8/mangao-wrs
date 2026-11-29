@@ -23,7 +23,17 @@ class AppUser {
   final String email;
   final Role role;
 
-  const AppUser({required this.id, required this.name, required this.phone, required this.email, required this.role});
+  /// The password was given by the owner (new account or reset): a new one must be set first.
+  final bool mustChangePassword;
+
+  const AppUser({
+    required this.id,
+    required this.name,
+    required this.phone,
+    required this.email,
+    required this.role,
+    this.mustChangePassword = false,
+  });
 
   factory AppUser.fromJson(Map<String, dynamic> j) => AppUser(
         id: (j['id'] as num).toInt(),
@@ -31,7 +41,11 @@ class AppUser {
         phone: (j['phone'] ?? '') as String,
         email: (j['email'] ?? '') as String,
         role: roleFrom(j['role'] as String?),
+        mustChangePassword: j['mustChangePassword'] == true,
       );
 
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'phone': phone, 'email': email, 'role': roleName(role)};
+  AppUser passwordChanged() => AppUser(id: id, name: name, phone: phone, email: email, role: role);
+
+  Map<String, dynamic> toJson() =>
+      {'id': id, 'name': name, 'phone': phone, 'email': email, 'role': roleName(role), 'mustChangePassword': mustChangePassword};
 }

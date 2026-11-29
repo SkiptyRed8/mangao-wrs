@@ -42,13 +42,15 @@ class AppState extends ChangeNotifier {
   static const _kGuestToken = 'guestToken';
   static const _kActive = 'lastActive';
 
-  /// Logged-in users are logged out after this long without touching the app (also when the app
-  /// was closed or in the background), and have to log in again.
-  static const idleLimit = Duration(minutes: 2);
+  /// The owner and staff are logged out after this long without touching the app (also when the app
+  /// was closed or in the background), and have to log in again. They handle sales, stock and
+  /// accounts, so a phone left open at the station does not stay logged in (client evaluation, D3).
+  static const idleLimit = Duration(minutes: 15);
 
-  /// Off for now (Oct 20): users stay logged in. Set to true to log users out after [idleLimit].
-  static const idleLogoutOn = false;
-  static const expiredNote = 'Session expired. You were away for 2 minutes, so you were logged out. Log in again.';
+  /// Riders (driving, sharing their location) and customers stay logged in.
+  bool get idleLogoutOn => _needsIdle(user?.role);
+  static bool _needsIdle(Role? r) => r == Role.owner || r == Role.staff;
+  static const expiredNote = 'Session expired. You were away for 15 minutes, so you were logged out. Log in again.';
 
   DateTime _lastActive = DateTime.now();
   DateTime _lastSaved = DateTime.fromMillisecondsSinceEpoch(0);
@@ -86,6 +88,17 @@ class AppState extends ChangeNotifier {
   void checkIdle() {
     if (!idleLogoutOn) return;
     if (loggedIn && DateTime.now().difference(_lastActive) >= idleLimit) expire();
+  }
+
+  /// The saved account (before it is loaded) is the owner or staff.
+  bool _savedNeedsIdle(SharedPreferences prefs) {
+    try {
+      final s = prefs.getString(_kUser);
+      if (s == null) return false;
+      return _needsIdle(roleFrom((jsonDecode(s) as Map<String, dynamic>)['role'] as String?));
+    } catch (_) {
+      return false;
+    }
   }
 
   void _startIdleTimer() {
@@ -149,7 +162,7 @@ class AppState extends ChangeNotifier {
     }
     // Not used for 2 minutes (or more) since the app was last open: the session has expired.
     final last = prefs.getInt(_kActive);
-    if (idleLogoutOn && (last == null || DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(last)) >= idleLimit)) {
+    if (_savedNeedsIdle(prefs) && (last == null || DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(last)) >= idleLimit)) {
       await _clear(prefs);
       sessionEnded = true;
       loginNote = expiredNote;
@@ -158,7 +171,6 @@ class AppState extends ChangeNotifier {
     }
     _lastActive = DateTime.now();
     _saveActive();
-    _startIdleTimer();
     api.token = token;
     try {
       final saved = prefs.getString(_kUser);
@@ -166,6 +178,7 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       user = null;
     }
+    _startIdleTimer();
     if (user != null) {
       realtime.connect(token: token);
       notifyListeners();
@@ -189,6 +202,7 @@ class AppState extends ChangeNotifier {
         user = AppUser.fromJson(u);
         await prefs.setString(_kUser, jsonEncode(user!.toJson()));
         if (!realtime.connected) realtime.connect(token: token);
+        if (_idleTimer == null) _startIdleTimer();
       }
     } on ApiException catch (e) {
       if (!e.offline && (e.status == 401 || e.status == 403)) {

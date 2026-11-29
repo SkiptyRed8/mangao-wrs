@@ -44,7 +44,13 @@ jobs:
           mysql -h 127.0.0.1 -uroot -proot -e "CREATE USER 'wrs'@'%' IDENTIFIED BY 'wrsdev'; GRANT ALL PRIVILEGES ON *.* TO 'wrs'@'%'; FLUSH PRIVILEGES;"
 
       - name: Build the server image (same Dockerfile as Render)
-        run: docker build -t mangao-wrs server-java
+        run: |
+          set -o pipefail
+          docker build --progress=plain -t mangao-wrs server-java 2>&1 | tee build.log || {
+            # Show the Java compile errors as annotations on the run.
+            grep -E "\[ERROR\].*\.java" build.log | head -20 | sed -E 's/^.*\[ERROR\] */::error title=Java compile::/'
+            exit 1
+          }
 
       - name: Start the server
         run: |
@@ -64,7 +70,23 @@ jobs:
 
       - name: API tests
         working-directory: server
-        run: API_URL=http://localhost:3199 node --test --test-concurrency=1 test/*.test.js
+        run: |
+          API_URL=http://localhost:3199 node --test --test-concurrency=1 \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=tap --test-reporter-destination=tap.txt test/*.test.js
+
+      - name: Test count
+        if: always()
+        working-directory: server
+        run: |
+          pass=$(grep -E '^# pass ' tap.txt | tail -1 | awk '{print $3}')
+          fail=$(grep -E '^# fail ' tap.txt | tail -1 | awk '{print $3}')
+          echo "::notice title=API tests::passed $pass, failed $fail"
+
+      - name: Failed tests as annotations
+        if: failure()
+        working-directory: server
+        run: node test/tap-annotations.js tap.txt || true
 
       - name: Server log
         if: always()

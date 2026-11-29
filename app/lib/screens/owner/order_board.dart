@@ -51,7 +51,7 @@ class _OrderBoardState extends State<OrderBoard> {
       app.boardView = null;
     }
     _load();
-    _poll = Timer.periodic(const Duration(seconds: 60), (_) => _load(quiet: true));
+    _poll = Timer.periodic(const Duration(seconds: 20), (_) => _load(quiet: true));
     _live = realtime.listen((_) => _load(quiet: true));
   }
 

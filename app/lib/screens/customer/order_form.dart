@@ -5,6 +5,7 @@ import '../../services/api.dart';
 import '../../services/app_state.dart';
 import '../../theme/brand.dart';
 import '../../utils/format.dart';
+import '../../utils/request_id.dart';
 import '../../widgets/common.dart';
 import 'address_screen.dart';
 
@@ -32,6 +33,7 @@ class _OrderFormState extends State<OrderForm> {
   DateTime? _day; // delivery date chosen by the customer; null = as soon as possible
   ApiException? _error;
   bool _busy = false;
+  final _requestId = newRequestId(); // one form = one order, even if Place order reaches the server twice
 
   Map<String, dynamic> _prices = const {'delivery': 35, 'package': 150};
   double _unpaid = 0;
@@ -149,6 +151,7 @@ class _OrderFormState extends State<OrderForm> {
         if (_address != null && _address!.id == null) 'address': _address!.toJson(),
         if (_address == null && _fromOrder != null) 'fromOrderId': _fromOrder,
         if (_day != null) 'deliveryDate': _ymd(_day!),
+        'requestId': _requestId,
       };
       final r = await app.api.post('/api/orders', body);
       if (!mounted) return;

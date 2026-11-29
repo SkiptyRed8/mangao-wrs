@@ -1,0 +1,44 @@
+# Checks app changes on a work branch before they go to main (no release, no web site update):
+# flutter analyze and a web build. Errors show as annotations on the run.
+name: App check
+
+on:
+  push:
+    branches-ignore: [main]
+    paths: ['app/**', '.github/workflows/app-check.yml']
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Prepare
+        run: |
+          flutter create --platforms=web,android --org com.mangao --project-name mangao_wrs . > /dev/null
+          flutter pub get
+      - name: Check the code (flutter analyze)
+        run: |
+          set -o pipefail
+          flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee analyze.txt || {
+            grep -E "^\s*error" analyze.txt | head -20 | sed -E 's/^\s*error . /::error title=Dart::/'
+            exit 1
+          }
+          grep -E "^\s*warning" analyze.txt | head -20 | sed -E 's/^\s*warning . /::warning title=Dart::/' || true
+      - name: App tests
+        run: if [ -d test ]; then flutter test 2>&1 | tail -30; fi
+      - name: Build web app
+        run: |
+          set -o pipefail
+          flutter build web --release 2>&1 | tee build.txt | tail -20 || {
+            grep -E "Error:|error:" build.txt | head -20 | sed -E 's/^/::error title=Build::/'
+            exit 1
+          }

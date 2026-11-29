@@ -16,8 +16,8 @@ class RtEvent {
 
 /// Real-time updates (step 35) over a WebSocket to the Java server: ws://server:3100/ws?token=...
 /// (guests: ?guest=GUEST_CODE). Each message is JSON { "event": name, "data": {...} }.
-/// Screens listen to [events] and reload by themselves; they still check every minute in case the
-/// connection drops. The connection comes back by itself after a few seconds.
+/// Screens listen to [events] and reload by themselves; they still check every 20 seconds in case the
+/// connection drops, and reload at once when the app is opened again. The connection comes back by itself after a few seconds.
 class Realtime {
   WebSocketChannel? _ws;
   StreamSubscription? _sub;
@@ -89,6 +89,24 @@ class Realtime {
     if (_uri == null) return; // logged out
     _retry?.cancel();
     _retry = Timer(const Duration(seconds: 3), _open);
+  }
+
+  /// The app came back to the screen: open a fresh connection (the old one may have stopped while the
+  /// phone was asleep or the app was in the background) and tell every screen to reload now.
+  void resume() {
+    if (_uri != null) {
+      _retry?.cancel();
+      _ping?.cancel();
+      _sub?.cancel();
+      _sub = null;
+      try {
+        _ws?.sink.close();
+      } catch (_) {}
+      _ws = null;
+      _connected = false;
+      _open();
+    }
+    _events.add(const RtEvent('refresh', {'resume': true}));
   }
 
   void disconnect() {

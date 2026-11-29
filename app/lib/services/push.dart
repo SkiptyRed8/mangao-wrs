@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/user.dart';
 import '../screens/customer/order_details.dart';
@@ -51,6 +52,7 @@ class PushSetup {
   /// notifications and tells the server this phone's address for notifications.
   static Future<void> register() async {
     if (!_ready) return;
+    await _unlinkPending();
     try {
       await FirebaseMessaging.instance.requestPermission();
       final token = await FirebaseMessaging.instance.getToken();
@@ -65,16 +67,52 @@ class PushSetup {
     } catch (_) {}
   }
 
-  /// Log out: this phone stops getting the account's notifications.
+  static const _kPending = 'push_unlink_pending';
+
+  /// Log out: this phone stops getting the account's notifications. The server is told first (so an
+  /// owner alert can never reach the next person who uses this phone), then the phone's code is deleted.
+  /// No internet at log out: the phone remembers it and tells the server before the next log in.
   static Future<void> unregister() async {
     if (!_ready) return;
+    String? token;
+    try {
+      token = await FirebaseMessaging.instance.getToken().timeout(const Duration(seconds: 5));
+    } catch (_) {}
+    if (token != null && !await _unlink(token)) {
+      try {
+        (await SharedPreferences.getInstance()).setString(_kPending, token);
+      } catch (_) {}
+    }
     try {
       await FirebaseMessaging.instance.deleteToken();
     } catch (_) {}
   }
 
+  static Future<bool> _unlink(String token) async {
+    try {
+      await app.api.post('/api/notifications/device/remove', {'token': token});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> _unlinkPending() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final t = prefs.getString(_kPending);
+      if (t != null && await _unlink(t)) await prefs.remove(_kPending);
+    } catch (_) {}
+  }
+
   static void _open(RemoteMessage m) {
     final id = int.tryParse('${m.data['orderId'] ?? ''}');
+    // Staff and riders: open their first tab (To Do or Deliveries).
+    if (!app.guest && (app.role == Role.staff || app.role == Role.rider)) {
+      navKey.currentState?.popUntil((r) => r.isFirst);
+      app.goTab(0);
+      return;
+    }
     if (id == null) return;
     final owner = app.role == Role.owner;
     final customer = app.guest || app.role == Role.customer;

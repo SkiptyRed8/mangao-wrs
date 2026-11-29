@@ -29,7 +29,7 @@ class _OwnerHomeState extends State<OwnerHome> {
   @override
   void initState() {
     super.initState();
-    _poll = Timer.periodic(const Duration(seconds: 60), (_) => _loader.currentState?.reload());
+    _poll = Timer.periodic(const Duration(seconds: 20), (_) => _loader.currentState?.reload());
     _live = realtime.listen((_) => _loader.currentState?.reload(), names: const {'order', 'refresh', 'notification'});
   }
 

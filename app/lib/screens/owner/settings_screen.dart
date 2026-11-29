@@ -7,6 +7,7 @@ import '../../services/app_state.dart';
 import '../../theme/brand.dart';
 import '../../utils/format.dart';
 import '../../widgets/common.dart';
+import 'backup_screen.dart';
 
 /// Admin More 3: Prices & Settings. Prices (walk-in P30, delivery P35, package P150), tank limit,
 /// low-stock levels and station location, each with its own form and a message after saving.
@@ -164,6 +165,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     style: const TextStyle(fontSize: 12.5, color: Brand.muted),
                   ),
                 ),
+            ]),
+            _card('Back up data', 'Open', () async {
+              await go(context, const BackupScreen());
+              reload();
+            }, [
+              const Text('Download a spreadsheet of all records to keep on a laptop or USB drive. Once a week.',
+                  style: TextStyle(color: Brand.muted)),
             ]),
             Box(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
