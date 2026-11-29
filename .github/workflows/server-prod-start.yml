@@ -40,7 +40,7 @@ jobs:
               sleep 2
             done
             [ -z "$h" ] && echo "::error title=$1::no answer after 120 s"
-            docker logs wrs 2>&1 | tail -25 | while IFS= read -r l; do echo "::notice title=$1 log::${l:0:300}"; done
+            echo "::notice title=$1 log::$(docker logs wrs 2>&1 | grep -iE 'database\]|error|exception|running on|keep-awake|failed' | tail -6 | tr '\n' '|' | cut -c1-900)"
           }
           start "new database"
           docker stop wrs >/dev/null
