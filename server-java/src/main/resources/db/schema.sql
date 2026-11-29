@@ -24,6 +24,7 @@ CREATE TABLE users (
   password_hash VARCHAR(255) NOT NULL,
   role ENUM('Owner','Staff','Rider','Customer') NOT NULL,
   is_active TINYINT(1) NOT NULL DEFAULT 1,
+  must_change_password TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Temporary password from the owner: change it at the next log in',
   privacy_consent_at DATETIME NULL COMMENT 'When the customer agreed to the Terms and Data Privacy Notice',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -78,6 +79,7 @@ CREATE TABLE station_settings (
   station_longitude DECIMAL(10,7) NULL,
   station_phone VARCHAR(15) NULL,
   station_address VARCHAR(255) NULL COMMENT 'Shown on reports and the live map',
+  last_backup_at DATETIME NULL COMMENT 'When the owner last downloaded a backup of the data',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB COMMENT='One row of station settings';
 

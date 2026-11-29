@@ -81,7 +81,7 @@ describe('Staff & Riders (FR-02, Admin More 2)', () => {
   test('reset password gives a temporary password that works', async () => {
     const r = await asOwner(api().post(`/api/staff/${rosa.id}/reset-password`));
     assert.match(r.body.tempPassword, /^wrs-\d{4}$/);
-    assert.equal(r.body.message, 'Give this to Rosa M. Diaz. They can change it after logging in.');
+    assert.equal(r.body.message, 'Give this to Rosa M. Diaz. They set a new password when they log in.');
     const login = await api().post('/api/auth/login').send({ phone: '09173334444', password: r.body.tempPassword });
     assert.equal(login.status, 200);
   });

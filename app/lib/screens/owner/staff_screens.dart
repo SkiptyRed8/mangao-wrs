@@ -182,7 +182,7 @@ class _StaffDetailsScreenState extends State<StaffDetailsScreen> {
     await sheet<void>(
       context,
       'Temporary password',
-      sub: 'Give this to ${_a.name}. They can change it after logging in.',
+      sub: 'Give this to ${_a.name}. They set a new password when they log in.',
       (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Box(
           child: SelectableText(

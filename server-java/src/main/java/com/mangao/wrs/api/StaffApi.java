@@ -78,7 +78,8 @@ public class StaffApi {
     accounts.checkFree(p.phone(), p.email(), 0, PHONE_MSG);
     long id;
     try {
-      id = db.insert("INSERT INTO users (full_name, phone_number, email, password_hash, role) VALUES (?, ?, ?, ?, ?)",
+      // The owner gives the first password: the person changes it at the first log in.
+      id = db.insert("INSERT INTO users (full_name, phone_number, email, password_hash, role, must_change_password) VALUES (?, ?, ?, ?, ?, 1)",
           p.name(), p.phone(), p.email(), Accounts.hash(password), role);
     } catch (RuntimeException e) {
       throw Accounts.duplicateError(e, PHONE_MSG);
@@ -133,7 +134,7 @@ public class StaffApi {
     auth.require(req, "Owner");
     Map<String, Object> u = staffMember(id);
     String temp = Accounts.tempPassword();
-    db.update("UPDATE users SET password_hash = ? WHERE user_id = ?", Accounts.hash(temp), Auth.id(u));
-    return M.of("tempPassword", temp, "message", "Give this to " + u.get("full_name") + ". They can change it after logging in.");
+    db.update("UPDATE users SET password_hash = ?, must_change_password = 1 WHERE user_id = ?", Accounts.hash(temp), Auth.id(u));
+    return M.of("tempPassword", temp, "message", "Give this to " + u.get("full_name") + ". They set a new password when they log in.");
   }
 }

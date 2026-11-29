@@ -67,6 +67,16 @@ public class Migrate {
       db.update("ALTER TABLE orders ADD COLUMN arrival ENUM('Arriving','Arrived') NULL COMMENT 'While Out for Delivery: the rider is near (Arriving) or at the address (Arrived)' AFTER status");
       done.add("arrival status");
     }
+    if (!columnExists("users", "must_change_password")) {
+      db.update("ALTER TABLE users ADD COLUMN must_change_password TINYINT(1) NOT NULL DEFAULT 0"
+          + " COMMENT 'Temporary password from the owner: change it at the next log in' AFTER is_active");
+      done.add("temporary password change");
+    }
+    if (!columnExists("station_settings", "last_backup_at")) {
+      db.update("ALTER TABLE station_settings ADD COLUMN last_backup_at DATETIME NULL"
+          + " COMMENT 'When the owner last downloaded a backup of the data' AFTER station_address");
+      done.add("backup date");
+    }
     return done;
   }
 }
