@@ -76,6 +76,10 @@ if kts.exists():
 '''
     if 'create("mangao")' not in g:
         g = re.sub(r'(android\s*\{)', r'\1' + block.replace('\\', '\\\\'), g, count=1)
+    # Release builds skip the "lint vital" check: it only looks for problems in the plugins' code and
+    # crashed inside the lint tool with the newest Flutter (Nov 2026); it does not change the app.
+    if 'checkReleaseBuilds' not in g:
+        g = re.sub(r'(android\s*\{)', r'\1\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n', g, count=1)
     # No code shrinking (R8): it removed parts of the plugins (saving on the phone failed with
     # NoSuchMethodError in shared_preferences), so the app could not keep the log-in.
     g = g.replace('signingConfig = signingConfigs.getByName("debug")',
@@ -97,6 +101,8 @@ elif groovy.exists():
 '''
     if 'mangao {' not in g:
         g = re.sub(r'(android\s*\{)', r'\1' + block.replace('\\', '\\\\'), g, count=1)
+    if 'checkReleaseBuilds' not in g:
+        g = re.sub(r'(android\s*\{)', r'\1\n    lintOptions {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n', g, count=1)
     g = g.replace('signingConfig signingConfigs.debug',
                   'signingConfig signingConfigs.mangao\n            minifyEnabled false\n            shrinkResources false')
     if 'signingConfigs.mangao' not in g:
