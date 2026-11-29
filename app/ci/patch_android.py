@@ -3,9 +3,13 @@
 - permissions: internet, GPS (rider location, address pin)
 - plain http allowed (testing against the laptop server on the same Wi-Fi)
 - links the app can open: phone calls, web pages, maps
-- signs the app with the project key (app/ci/mangao-release.jks) so a new version installs over the old one
+- signs the app with the project key so a new version installs over the old one. The key comes from the
+  GitHub secrets APK_KEYSTORE_B64 (the .jks file in base64), APK_KEY_PASSWORD and APK_KEY_ALIAS when they
+  are set; until then the older key in app/ci/mangao-release.jks is used (see docs/APK-SIGNING.md)
 Run from the app folder: python3 ci/patch_android.py
 """
+import base64
+import os
 import pathlib
 import re
 import sys
@@ -44,16 +48,29 @@ manifest.write_text(m)
 # Signing with the project key.
 kts = app / 'android/app/build.gradle.kts'
 groovy = app / 'android/app/build.gradle'
-key = (app / 'ci/mangao-release.jks').resolve().as_posix()
+secret_key = os.environ.get('APK_KEYSTORE_B64', '').strip()
+if secret_key:
+    key_file = app / 'android/app/release-key.jks'  # made on the build server only, never committed
+    key_file.write_bytes(base64.b64decode(secret_key))
+    key = key_file.resolve().as_posix()
+    store_pw = os.environ.get('APK_KEY_PASSWORD', '').strip()
+    alias = os.environ.get('APK_KEY_ALIAS', '').strip() or 'mangao'
+    if not store_pw:
+        sys.exit('APK_KEY_PASSWORD secret missing')
+    print('signing: key from GitHub secrets')
+else:
+    key = (app / 'ci/mangao-release.jks').resolve().as_posix()
+    store_pw, alias = 'mangaowrs2026', 'mangao'
+    print('signing: older project key (add the APK_KEYSTORE_B64 secret to replace it)')
 if kts.exists():
     g = kts.read_text()
     block = f'''
     signingConfigs {{
         create("mangao") {{
             storeFile = file("{key}")
-            storePassword = "mangaowrs2026"
-            keyAlias = "mangao"
-            keyPassword = "mangaowrs2026"
+            storePassword = "{store_pw}"
+            keyAlias = "{alias}"
+            keyPassword = "{store_pw}"
         }}
     }}
 '''
@@ -72,9 +89,9 @@ elif groovy.exists():
     signingConfigs {{
         mangao {{
             storeFile file("{key}")
-            storePassword "mangaowrs2026"
-            keyAlias "mangao"
-            keyPassword "mangaowrs2026"
+            storePassword "{store_pw}"
+            keyAlias "{alias}"
+            keyPassword "{store_pw}"
         }}
     }}
 '''

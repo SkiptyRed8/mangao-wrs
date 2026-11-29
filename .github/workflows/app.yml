@@ -45,10 +45,15 @@ jobs:
           echo "VERSION=1.0.${{ github.run_number }}" >> "$GITHUB_ENV"
 
       - name: Prepare Android and web projects
+        env:
+          APK_KEYSTORE_B64: ${{ secrets.APK_KEYSTORE_B64 }}
+          APK_KEY_PASSWORD: ${{ secrets.APK_KEY_PASSWORD }}
+          APK_KEY_ALIAS: ${{ secrets.APK_KEY_ALIAS }}
         run: |
           flutter --version | tee ../build-report.txt
           flutter create --platforms=web,android --org com.mangao --project-name mangao_wrs . > /dev/null
-          python3 ci/patch_android.py > /dev/null
+          set -o pipefail
+          python3 ci/patch_android.py | { grep '^signing:' || true; } | tee -a ../build-report.txt
           flutter pub get
 
       - name: App icon
