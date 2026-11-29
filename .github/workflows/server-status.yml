@@ -47,6 +47,20 @@ jobs:
               -d '{"token":"status-check-token-0123456789abcdefgh","platform":"android"}' "$URL/api/notifications/device" || echo "no answer")
             echo "::notice title=device token::$out"
           fi
+      - name: Changes after the client evaluation
+        run: |
+          URL=$(tr -d ' \r\n' < deploy/server-url.txt)
+          tok=$(curl -s --max-time 90 -H "Content-Type: application/json" -d '{"phone":"09170000002","password":"staff123"}' "$URL/api/auth/login" | python3 -c "import json,sys;print(json.load(sys.stdin).get('token',''))" 2>/dev/null)
+          me=$(curl -s --max-time 60 -H "Authorization: Bearer $tok" "$URL/api/auth/me")
+          echo "::notice title=staff account::$(echo "$me" | python3 -c "import json,sys;u=json.load(sys.stdin)['user'];print('role',u['role'],'mustChangePassword',u.get('mustChangePassword'))" 2>&1)"
+          out=$(curl -s -o /tmp/c.json -w "%{http_code} %{time_total}s" --max-time 60 -H "Authorization: Bearer $tok" "$URL/api/work/customers?q=Ana")
+          echo "::notice title=returning customers (q=Ana)::$out $(python3 -c "import json;print(len(json.load(open('/tmp/c.json'))['items']),'found')" 2>&1)"
+          out=$(curl -s -o /tmp/n.json -w "%{http_code} %{time_total}s" --max-time 60 -H "Authorization: Bearer $tok" "$URL/api/notifications")
+          echo "::notice title=staff bell::$out $(python3 -c "import json;d=json.load(open('/tmp/n.json'));print(d['unread'],'unread',sorted(set(i['type'] for i in d['items'])))" 2>&1)"
+          out=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 -H "Authorization: Bearer $tok" -H "Content-Type: application/json" \
+            -d '{"token":"status-check-token-0123456789abcdefgh"}' "$URL/api/notifications/device/remove")
+          echo "::notice title=unlink phone route::$out"
+
       - name: As the app
         run: |
           URL=$(tr -d ' \r\n' < deploy/server-url.txt)
