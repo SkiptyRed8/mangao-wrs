@@ -36,6 +36,22 @@ public class Migrate {
     return V.lng(r.get("c")) > 0;
   }
 
+  /**
+   * A table change waits at most 5 seconds for other connections (for example the previous server still
+   * running during a deploy) instead of waiting forever and holding up every query on that table.
+   * It throws when it could not get the table; the server tries again a minute later.
+   */
+  private void alter(String sql) {
+    db.txRun(() -> {
+      db.update("SET SESSION lock_wait_timeout = 5");
+      try {
+        db.update(sql);
+      } finally {
+        db.update("SET SESSION lock_wait_timeout = DEFAULT");
+      }
+    });
+  }
+
   private boolean tableExists(String table) {
     Map<String, Object> r = db.one("SELECT COUNT(*) AS c FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?", table);
     return V.lng(r.get("c")) > 0;
@@ -68,12 +84,12 @@ public class Migrate {
       done.add("arrival status");
     }
     if (!columnExists("users", "must_change_password")) {
-      db.update("ALTER TABLE users ADD COLUMN must_change_password TINYINT(1) NOT NULL DEFAULT 0"
+      alter("ALTER TABLE users ADD COLUMN must_change_password TINYINT(1) NOT NULL DEFAULT 0"
           + " COMMENT 'Temporary password from the owner: change it at the next log in' AFTER is_active");
       done.add("temporary password change");
     }
     if (!columnExists("station_settings", "last_backup_at")) {
-      db.update("ALTER TABLE station_settings ADD COLUMN last_backup_at DATETIME NULL"
+      alter("ALTER TABLE station_settings ADD COLUMN last_backup_at DATETIME NULL"
           + " COMMENT 'When the owner last downloaded a backup of the data' AFTER station_address");
       done.add("backup date");
     }

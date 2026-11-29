@@ -12,6 +12,10 @@ services:
     dockerContext: .
     healthCheckPath: /health
     autoDeploy: true
+    # Deploy only when the server code changes (not for app, document or workflow changes).
+    buildFilter:
+      paths:
+        - server-java/**
     envVars:
       - key: NODE_ENV
         value: production
