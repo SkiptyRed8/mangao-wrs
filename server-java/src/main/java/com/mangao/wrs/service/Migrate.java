@@ -24,6 +24,8 @@ public class Migrate {
       + " data MEDIUMBLOB NOT NULL,"
       + " created_at DATETIME NOT NULL"
       + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Uploaded photos stored in the database (online server)'";
+  /** Customer ratings and feedback (added Nov 29, 2026). */
+  public static final String FEEDBACK = "CREATE TABLE IF NOT EXISTS feedback ( feedback_id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, customer_id INT UNSIGNED NULL COMMENT 'Customer account; NULL for a guest', guest_token VARCHAR(64) NULL COMMENT 'Guest phone code when there is no account', order_id INT UNSIGNED NULL COMMENT 'Delivered order being rated; NULL for feedback about the app in general', app_rating TINYINT UNSIGNED NOT NULL COMMENT 'Rating of the app, 1 to 5 stars', app_review VARCHAR(500) NULL COMMENT 'Review of the app', service_rating TINYINT UNSIGNED NOT NULL COMMENT 'Rating of the station service (water, delivery), 1 to 5 stars', service_feedback VARCHAR(500) NULL COMMENT 'Feedback for the station', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY uq_feedback_order (order_id), CONSTRAINT fk_feedback_customer FOREIGN KEY (customer_id) REFERENCES users (user_id) ON DELETE SET NULL, CONSTRAINT fk_feedback_order FOREIGN KEY (order_id) REFERENCES orders (order_id) ON DELETE SET NULL, CONSTRAINT chk_feedback_ratings CHECK (app_rating BETWEEN 1 AND 5 AND service_rating BETWEEN 1 AND 5) ) ENGINE=InnoDB COMMENT='Customer ratings and reviews of the app and feedback about the station';";
   private final Db db;
 
   public Migrate(Db db) {
@@ -82,6 +84,10 @@ public class Migrate {
     if (!columnExists("orders", "arrival")) {
       db.update("ALTER TABLE orders ADD COLUMN arrival ENUM('Arriving','Arrived') NULL COMMENT 'While Out for Delivery: the rider is near (Arriving) or at the address (Arrived)' AFTER status");
       done.add("arrival status");
+    }
+    if (!tableExists("feedback")) {
+      db.update(FEEDBACK);
+      done.add("customer feedback");
     }
     if (!columnExists("users", "must_change_password")) {
       alter("ALTER TABLE users ADD COLUMN must_change_password TINYINT(1) NOT NULL DEFAULT 0"

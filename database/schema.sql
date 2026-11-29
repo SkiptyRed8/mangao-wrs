@@ -275,6 +275,22 @@ CREATE TABLE device_tokens (
   CONSTRAINT fk_tokens_user FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE
 ) ENGINE=InnoDB COMMENT='Firebase Cloud Messaging tokens for push notifications';
 
+CREATE TABLE feedback (
+  feedback_id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  customer_id INT UNSIGNED NULL COMMENT 'Customer account; NULL for a guest',
+  guest_token VARCHAR(64) NULL COMMENT 'Guest phone code when there is no account',
+  order_id INT UNSIGNED NULL COMMENT 'Delivered order being rated; NULL for feedback about the app in general',
+  app_rating TINYINT UNSIGNED NOT NULL COMMENT 'Rating of the app, 1 to 5 stars',
+  app_review VARCHAR(500) NULL COMMENT 'Review of the app',
+  service_rating TINYINT UNSIGNED NOT NULL COMMENT 'Rating of the station service (water, delivery), 1 to 5 stars',
+  service_feedback VARCHAR(500) NULL COMMENT 'Feedback for the station',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_feedback_order (order_id),
+  CONSTRAINT fk_feedback_customer FOREIGN KEY (customer_id) REFERENCES users (user_id) ON DELETE SET NULL,
+  CONSTRAINT fk_feedback_order FOREIGN KEY (order_id) REFERENCES orders (order_id) ON DELETE SET NULL,
+  CONSTRAINT chk_feedback_ratings CHECK (app_rating BETWEEN 1 AND 5 AND service_rating BETWEEN 1 AND 5)
+) ENGINE=InnoDB COMMENT='Customer ratings and reviews of the app and feedback about the station';
+
 -- ------------------------------------------------------------------ starting data
 -- Owner placeholder (name, phone, email and password are set from server/.env by the setup script)
 INSERT INTO users (user_id, full_name, phone_number, email, password_hash, role)

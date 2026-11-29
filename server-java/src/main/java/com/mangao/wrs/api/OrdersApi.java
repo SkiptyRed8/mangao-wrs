@@ -119,7 +119,8 @@ public class OrdersApi {
         rider = M.of("id", V.lng(o.get("rider_id")), "lat", V.num(l.get("latitude")), "lng", V.num(l.get("longitude")), "updatedAt", l.get("updated_at"));
       }
     }
-    return M.of("order", Orders.shapeOrder(o, station), "timeline", orders.timeline(V.lng(o.get("order_id"))), "stationPhone", station.phone(),
+    boolean rated = db.one("SELECT feedback_id FROM feedback WHERE order_id = ?", o.get("order_id")) != null;
+    return M.of("order", Orders.shapeOrder(o, station), "timeline", orders.timeline(V.lng(o.get("order_id"))), "stationPhone", station.phone(), "rated", rated,
         "rider", rider, "otherStops", otherStops, "station", M.of("lat", station.lat(), "lng", station.lng()));
   }
 

@@ -15,6 +15,7 @@ import 'common/notifications.dart';
 import 'customer/customer_home.dart';
 import 'customer/my_orders.dart';
 import 'owner/customers.dart';
+import 'owner/feedback_list.dart';
 import 'owner/inventory.dart';
 import 'owner/order_board.dart';
 import 'owner/owner_home.dart';
@@ -202,6 +203,8 @@ class OwnerMore extends StatelessWidget {
             onTap: () => go(context, const StaffListScreen())),
         RowLink('Prices & Settings', sub: 'Prices, tank limit, low-stock levels, station location', icon: Icons.tune,
             onTap: () => go(context, const SettingsScreen())),
+        RowLink('Customer Feedback', sub: 'Ratings and reviews from customers', icon: Icons.star_outline_rounded,
+            onTap: () => go(context, const FeedbackListScreen())),
         RowLink('Notifications', sub: 'Alerts and preferences', icon: Icons.notifications_none,
             onTap: () => go(context, const NotificationsScreen())),
         RowLink('My Account', sub: 'Profile, password, log out', icon: Icons.person_outline,

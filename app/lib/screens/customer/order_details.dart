@@ -12,6 +12,7 @@ import '../../utils/format.dart';
 import '../../widgets/common.dart';
 import '../../widgets/delivery_map.dart';
 import '../../widgets/map_widgets.dart';
+import 'feedback_screen.dart';
 import 'order_form.dart';
 
 /// Customer 4 and 5: Order Details. The steps (Waiting for order to be accepted, Order accepted,
@@ -174,10 +175,21 @@ class _CustomerOrderDetailsState extends State<CustomerOrderDetails> {
                   const Gap(10),
                   const Note('The station will contact you to deliver again or cancel.'),
                 ],
+                if (o.status == 'Delivered' && d['rated'] == true) ...[
+                  const Gap(10),
+                  const Note('Thank you for rating this order.'),
+                ],
               ]),
             ),
             if (o.status != 'Declined' && o.status != 'Cancelled')
               Bottom([
+                if (o.status == 'Delivered' && d['rated'] != true) ...[
+                  Btn('Rate your experience', () async {
+                    final sent = await go<bool>(context, FeedbackScreen(orderId: o.id));
+                    if (sent == true) await reload();
+                  }),
+                  const Gap(8),
+                ],
                 Btn('Call station', () => callNumber(context, phone), outline: true),
                 if (o.status == 'New') ...[
                   const Gap(8),

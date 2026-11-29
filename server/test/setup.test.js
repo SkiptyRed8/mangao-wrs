@@ -22,7 +22,7 @@ describe('Setup (T03-T05)', () => {
     for (const t of [
       'users', 'password_resets', 'customer_addresses', 'prices', 'station_settings', 'inventory_items', 'tank_cycles',
       'delivery_batches', 'orders', 'order_status_history', 'stock_movements', 'gallon_loans', 'damage_reports',
-      'rider_locations', 'notifications', 'notification_preferences', 'device_tokens',
+      'rider_locations', 'notifications', 'notification_preferences', 'device_tokens', 'feedback',
     ]) assert.ok(names.includes(t), `missing table ${t}`);
   });
 

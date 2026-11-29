@@ -11,6 +11,7 @@ import '../../widgets/common.dart';
 import '../../widgets/watch.dart';
 import '../auth/signup_screen.dart';
 import '../customer/address_screen.dart';
+import '../customer/feedback_screen.dart';
 import '../shell.dart';
 
 /// My Account (Admin More 5, Staff 7, Rider 7, Customer 8): profile, Change password, Log out.
@@ -95,6 +96,10 @@ class AccountScreen extends StatelessWidget {
           if (customer) const SavedAddresses(),
           if (app.guest) Btn('Create account', () => go(context, const SignupScreen())),
           const Gap(12),
+          if (customer || app.guest) ...[
+            Btn('Rate the app', () => go(context, const FeedbackScreen()), outline: true, icon: Icons.star_outline_rounded),
+            const Gap(),
+          ],
           if (u != null) ...[
             Btn('Change password', () => _password(context), outline: true),
             const Gap(),

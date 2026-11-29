@@ -37,6 +37,7 @@ public class NotificationsApi {
     {"Tank", "Tank at 60"},
     {"Low Stock", "Low stock"},
     {"Damaged Gallon", "Damaged gallon"},
+    {"Feedback", "Customer feedback"},
   };
 
   private final Db db;
