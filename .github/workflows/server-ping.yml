@@ -1,0 +1,20 @@
+# Quick look at the online server: status code, time and the Render headers of /health (60 s limit).
+name: Server ping
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: deploy
+      - name: Ping
+        run: |
+          URL=$(tr -d ' \r\n' < deploy/server-url.txt)
+          for p in /health /; do
+            out=$(curl -s -D /tmp/h.txt -o /tmp/b.txt -w "%{http_code} %{time_total}s" --max-time 60 "$URL$p" || echo "no answer")
+            echo "::notice title=$p::$out | $(grep -iE '^(x-render|rndr|server|retry|location)' /tmp/h.txt | tr -d '\r' | tr '\n' ' ') | $(head -c 200 /tmp/b.txt)"
+          done
