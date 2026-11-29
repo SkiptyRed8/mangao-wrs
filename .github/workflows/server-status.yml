@@ -60,6 +60,10 @@ jobs:
           out=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 -H "Authorization: Bearer $tok" -H "Content-Type: application/json" \
             -d '{"token":"status-check-token-0123456789abcdefgh"}' "$URL/api/notifications/device/remove")
           echo "::notice title=unlink phone route::$out"
+          out=$(curl -s -o /tmp/fb.json -w "%{http_code}" --max-time 60 -H "X-Guest-Token: guest-statuscheck000000000000" "$URL/api/feedback/mine")
+          echo "::notice title=customer feedback (read only)::$out $(head -c 120 /tmp/fb.json)"
+          out=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 -H "Authorization: Bearer $tok" "$URL/api/feedback")
+          echo "::notice title=feedback list as staff (expect 403)::$out"
 
       - name: As the app
         run: |
