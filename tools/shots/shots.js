@@ -42,6 +42,8 @@ async function seed() {
   await api('POST', '/api/work/walk-in', { quantity: 3, type: 'Refill', paid: true }, staff.token);
   await api('POST', '/api/work/walk-in', { quantity: 1, type: 'Package', paid: false, name: 'Aling Rosa' }, staff.token);
   const ben = await api('POST', '/api/work/delivery', { name: 'Ben Cruz', phone: '09185552211', address: '5 Sampaguita St., Batasan Hills', quantity: 2, channel: 'Call' }, staff.token);
+  // one rider on the road (the Live Map shows one sidecar): Juan delivers the call-in order too
+  if (ben.order && juan) await api('POST', `/api/admin/orders/${ben.order.id}/rider`, { riderId: juan.id }, owner.token);
   const todo = await api('GET', '/api/work/todo', null, staff.token);
   await api('POST', '/api/work/out', { ids: (todo.processing || []).map((o) => o.id) }, staff.token);
   await api('POST', '/api/rider/location', { lat: 14.6952, lng: 121.0880 }, rider.token);
