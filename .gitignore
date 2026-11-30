@@ -23,3 +23,19 @@ server-java/.env
 server-java/uploads/
 tools/shots/out/
 tools/shots/node_modules/
+# Private files that must never be uploaded (passwords, keys, customer data)
+.env
+*.env
+!.env.example
+firebase-key*.json
+*service-account*.json
+*serviceAccount*.json
+google-services.json
+GoogleService-Info.plist
+*.keystore
+*.p12
+*.pem
+*.jks
+!app/ci/mangao-release.jks
+mangao-backup-*.xlsx
+*.sql.gz
