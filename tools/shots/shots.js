@@ -51,13 +51,15 @@ async function seed() {
   return { owner, staff, rider, ana };
 }
 
-async function open(browser, session) {
+async function open(browser, session, geo = { latitude: 14.6952, longitude: 121.088 }) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
-    geolocation: { latitude: 14.6952, longitude: 121.088 }, permissions: ['geolocation'] });
+    geolocation: geo, permissions: ['geolocation'] });
   if (session) {
     await ctx.addInitScript(([t, u]) => {
       localStorage.setItem('flutter.token', JSON.stringify(t));
       localStorage.setItem('flutter.user', JSON.stringify(JSON.stringify(u)));
+      // owner and staff are logged out after 15 minutes without use: mark the session as just used
+      localStorage.setItem('flutter.lastActive', JSON.stringify(Date.now()));
     }, [session.token, session.user]);
   }
   const page = await ctx.newPage();
@@ -135,9 +137,11 @@ async function tab(page, i, n) {
   await shot(page, '21-order-board');
   if (await tap(page, 'Pedro Reyes')) await shot(page, '22-order-details');
   await ctx.close();
-  ({ ctx, page } = await open(browser, s.owner));
+  // the owner (rider of the call-in order) stays at the station, so the rider with the pinned order and
+  // the route to it are not hidden under the owner's icon
+  ({ ctx, page } = await open(browser, s.owner, { latitude: 14.692823, longitude: 121.0871699 }));
   await tab(page, 1, 5);
-  if (await tap(page, 'Live Map')) await shot(page, '23-live-map', 6000);
+  if (await tap(page, 'Live Map')) await shot(page, '23-live-map', 9000);
   await ctx.close();
   ({ ctx, page } = await open(browser, s.owner));
   await tab(page, 2, 5);
